@@ -376,8 +376,8 @@ public sealed class Assistant(IDesktop desktop, IWriter writer, IVoice voice, Fu
         if (brain is not null && MayLook(brain) && steps is [Step.Act { Action: DesktopAction.Read { Target: ReadTarget.Overview or ReadTarget.Page } }]
             && (await desktop.ObserveAsync(readText: true, stop)).Bare)
         {
-            await GoalAsync(words, brain, stop);
-            return;
+            try { await GoalAsync(words, brain, stop); return; }
+            catch (ModelIssue) { } // Then say what can be said without it.
         }
         bool acted = false;
         try
@@ -385,7 +385,11 @@ public sealed class Assistant(IDesktop desktop, IWriter writer, IVoice voice, Fu
             foreach (var step in steps) { await StepAsync(new(step), stop); acted = true; }
         }
         // "Open the report from last week" reads as an app name. A planner may know better, but only from a clean start.
-        catch (NotFoundIssue) when (!acted && brain is not null) { await GoalAsync(words, brain, stop); }
+        catch (NotFoundIssue missing) when (!acted && brain is not null)
+        {
+            try { await GoalAsync(words, brain, stop); }
+            catch (ModelIssue) { throw missing; }
+        }
     }
 
     /// <summary>Looks at the window, asks the model for the next steps, carries them out, and looks again.</summary>

@@ -25,6 +25,7 @@
     <ProjectReference Include="../Porcelain.Core/Porcelain.Core.csproj" />
     <ProjectReference Include="../Porcelain.Engine/Porcelain.Engine.csproj" />
     <Resource Include="Porcelain.ico" />
+    <None Include="Runtime/*.dll" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="../../README.md;../../LICENSE;../../NOTICE.md" CopyToPublishDirectory="PreserveNewest" />
     <None Include="../../licences/*.txt" LinkBase="licences" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>

@@ -13,29 +13,44 @@ namespace Porcelain.Engine;
 /// the JSON that was asked for. The tokens a request shares with the one before are kept, because the
 /// instructions are long and never change.
 /// </summary>
-public sealed class LocalModel(string modelPath, string? projectorPath, bool useGraphicsCard, string name = "Built-in assistant") : IModel, IAsyncDisposable
+public sealed class LocalModel(string modelPath, string? projectorPath, bool useGraphicsCard, string name = "Built-in assistant", CardMark? mark = null) : IModel, IAsyncDisposable
 {
-    private const int ContextSize = 8192;
     private readonly SemaphoreSlim gate = new(1, 1);
     private LLamaWeights? weights;
     private LLamaContext? context;
     private MtmdWeights? projector;
     private readonly List<LLamaToken> held = [];
+    private Fit fit;
+    private bool pictureWorked;
 
     public string Name => name;
     public bool Local => true;
     public bool SeesPictures => projectorPath is not null;
     public bool Loaded => weights is not null;
 
+    /// <summary>True when at least part of the model runs on the graphics card.</summary>
+    public bool OnCard => Loaded && fit.OnCard && NativeApi.llama_supports_gpu_offload();
+    /// <summary>True when the graphics card was tried and had no room.</summary>
+    public bool CardWasFull { get; private set; }
+    /// <summary>Called each time the model has been loaded.</summary>
+    public Action? Started { get; set; }
+
+    /// <summary>Receives what went wrong or how a model was started, for the log. It never contains anything the person said.</summary>
+    public static Action<string>? Note { get; set; }
+
     private static bool configured;
+    private static readonly Queue<string> errors = new();
+
     /// <summary>Must run before the first model loads, because the native library is chosen once.</summary>
     public static void Configure(bool useGraphicsCard)
     {
         if (configured) return;
         configured = true;
+        if (NativeRuntime.Load(AppContext.BaseDirectory) is { Count: > 0 } missing) Note?.Invoke("Visual C++ runtime not loaded: " + string.Join(", ", missing));
         NativeLibraryConfig.All.WithVulkan(useGraphicsCard).WithAutoFallback(true).WithLogCallback((level, text) =>
         {
-            if (level == LLamaLogLevel.Error) System.Diagnostics.Trace.WriteLine("llama: " + text.TrimEnd());
+            if (level != LLamaLogLevel.Error && !(level == LLamaLogLevel.Warning && text.Contains("alloc", StringComparison.OrdinalIgnoreCase))) return;
+            lock (errors) { errors.Enqueue(text.Trim()); while (errors.Count > 4) errors.Dequeue(); }
         });
     }
 
@@ -45,6 +60,7 @@ public sealed class LocalModel(string modelPath, string? projectorPath, bool use
         try
         {
             await LoadAsync(stop);
+            using var trying = OnCard ? mark?.Set() : null;
             // Reads the instructions now, so the first request does not wait for them.
             var tokens = Tokens(Planner.Instructions, "");
             int shared = tokens.Count - 12;
@@ -57,22 +73,59 @@ public sealed class LocalModel(string modelPath, string? projectorPath, bool use
     {
         if (context is not null) return;
         Configure(useGraphicsCard);
+        CardWasFull = false;
+        lock (errors) errors.Clear();
+        var opened = await Fit.FirstAsync(useGraphicsCard, f => OpenAsync(f, stop), (f, e) =>
+        {
+            Close();
+            string why;
+            lock (errors) { why = string.Join(" / ", errors).Replace(Path.GetDirectoryName(modelPath) ?? "\0", "…"); errors.Clear(); }
+            Note?.Invoke($"{name} didn’t start with {f.Layers} layers on the graphics card and {f.Context} tokens: {e.GetType().Name}, {why}");
+            if (EngineMissing(e))
+                throw new ModelIssue("Windows couldn’t load the assistant’s engine. Install Microsoft’s Visual C++ runtime from https://aka.ms/vs/17/release/vc_redist.x64.exe, then start Porcelain again.");
+            if (f.OnCard) CardWasFull = true;
+        });
+        fit = opened ?? throw new ModelIssue(NoRoom(new FileInfo(modelPath).Length + 1_700_000_000));
+        Note?.Invoke($"{name} started with {fit.Layers} layers on the graphics card and {fit.Context} tokens. Graphics card in use: {OnCard}");
+        Started?.Invoke();
+    }
+
+    /// <summary>True when the engine itself can't run. A model that doesn't fit is a more specific kind of the same LLamaSharp error, and is worth another try.</summary>
+    public static bool EngineMissing(Exception e) =>
+        e is TypeInitializationException or DllNotFoundException or BadImageFormatException || e.GetType() == typeof(LLama.Exceptions.RuntimeError);
+
+    private async Task OpenAsync(Fit f, CancellationToken stop)
+    {
+        using var trying = f.OnCard ? mark?.Set() : null;
         var parameters = new ModelParams(modelPath)
         {
-            ContextSize = ContextSize, BatchSize = 512, GpuLayerCount = useGraphicsCard ? -1 : 0,
+            ContextSize = (uint)f.Context, BatchSize = 512, GpuLayerCount = f.Layers,
             Threads = Math.Clamp(Environment.ProcessorCount / 2, 2, 8), BatchThreads = Math.Clamp(Environment.ProcessorCount - 1, 2, 16),
         };
-        try
-        {
-            weights = await LLamaWeights.LoadFromFileAsync(parameters, stop);
-            context = weights.CreateContext(parameters);
-        }
-        catch (Exception e) when (e is not OperationCanceledException)
-        {
-            weights?.Dispose();
-            weights = null;
-            throw new VoiceIssue("The assistant model couldn’t start. The PC may not have enough free memory for it.");
-        }
+        weights = await LLamaWeights.LoadFromFileAsync(parameters, stop);
+        context = weights.CreateContext(parameters);
+        // Some cards accept the model and then have no room left to think, so try one word.
+        var batch = new LLamaBatch();
+        batch.Add(context.Tokenize("Hello", addBos: false)[0], 0, LLamaSeqId.Zero, true);
+        if (await Task.Run(() => context.Decode(batch), stop) != DecodeResult.Ok) throw new InsufficientMemoryException();
+        Forget();
+    }
+
+    private void Close()
+    {
+        projector?.Dispose(); context?.Dispose(); weights?.Dispose();
+        projector = null; context = null; weights = null;
+        held.Clear();
+    }
+
+    private static string NoRoom(long needed)
+    {
+        GC.Collect(0);
+        var memory = GC.GetGCMemoryInfo();
+        long free = Math.Max(0, memory.TotalAvailableMemoryBytes - memory.MemoryLoadBytes);
+        return free < needed
+            ? $"There isn’t enough free memory for the assistant model. It needs about {needed / 1e9:0.0} GB, and {free / 1e9:0.0} GB is free. Close some apps and try again."
+            : "The assistant model couldn’t start. Try again, or delete it in Settings and download it again. The log says why.";
     }
 
     private List<LLamaToken> Tokens(string system, string user)
@@ -97,7 +150,7 @@ public sealed class LocalModel(string modelPath, string? projectorPath, bool use
     private string Answer(ModelRequest request, CancellationToken stop)
     {
         var tokens = Tokens(request.System, request.Prompt);
-        if (tokens.Count > ContextSize - 700) throw new VoiceIssue("There is too much on screen for this model. Try a smaller window.");
+        if (tokens.Count > fit.Context - 700) throw new VoiceIssue("There is too much on screen for this model. Try a smaller window.");
         Feed(tokens, stop);
         return Generate(tokens.Count, request, stop);
     }
@@ -128,7 +181,7 @@ public sealed class LocalModel(string modelPath, string? projectorPath, bool use
         using var sampler = new GreedySamplingPipeline { Grammar = new LLama.Sampling.Grammar(JsonGrammar.From(request.Schema), "root") };
         var decoder = new StreamingTokenDecoder(context!);
         var text = new StringBuilder();
-        int limit = Math.Min(request.MaxTokens, ContextSize - position - 1);
+        int limit = Math.Min(request.MaxTokens, fit.Context - position - 1);
         for (int n = 0; n < limit; n++)
         {
             stop.ThrowIfCancellationRequested();
@@ -148,9 +201,16 @@ public sealed class LocalModel(string modelPath, string? projectorPath, bool use
     {
         if (projectorPath is null) throw new VoiceIssue("This model can’t see pictures.");
         var options = MtmdContextParams.Default();
-        options.UseGpu = useGraphicsCard;
+        options.UseGpu = OnCard;
         options.PrintTimings = false;
-        projector ??= MtmdWeights.LoadFromFile(projectorPath, weights!, options);
+        using var trying = OnCard && !pictureWorked ? mark?.Set() : null;
+        try { projector ??= MtmdWeights.LoadFromFile(projectorPath, weights!, options); }
+        catch (Exception e) when (options.UseGpu && e is not OperationCanceledException)
+        {
+            Note?.Invoke($"{name}: the part that sees pictures had no room on the graphics card: {e.GetType().Name}");
+            options.UseGpu = false;
+            projector = MtmdWeights.LoadFromFile(projectorPath, weights!, options);
+        }
         // A picture has no reusable tokens, so what was held is dropped.
         Forget();
         var template = new LLamaTemplate(weights!) { AddAssistant = true };
@@ -165,6 +225,7 @@ public sealed class LocalModel(string modelPath, string? projectorPath, bool use
             stop.ThrowIfCancellationRequested();
             if (projector.EvaluateChunks(chunks, context!.NativeHandle, ref past, 0, (int)context.BatchSize, true) != 0)
                 throw new VoiceIssue("The assistant model couldn’t read the picture.");
+            pictureWorked = true;
             string answer = Generate(past, request, stop);
             Forget();
             return answer;
@@ -174,12 +235,7 @@ public sealed class LocalModel(string modelPath, string? projectorPath, bool use
     public async ValueTask DisposeAsync()
     {
         await gate.WaitAsync();
-        try
-        {
-            projector?.Dispose(); context?.Dispose(); weights?.Dispose();
-            projector = null; context = null; weights = null;
-            held.Clear();
-        }
+        try { Close(); }
         finally { gate.Release(); }
     }
 }

@@ -31,6 +31,9 @@ internal sealed class Controller : IDisposable
     private readonly DispatcherTimer timer;
     private readonly SemaphoreSlim turn = new(1, 1);
 
+    private readonly CardMark cardMark = new(System.IO.Path.Combine(System.IO.Path.GetDirectoryName(Folders.Models)!, "trying-graphics-card"));
+    private readonly bool cardCrashed;
+
     private Transcriber? transcriber;
     private VoiceInput? input;
     private IModel? brain;
@@ -52,6 +55,7 @@ internal sealed class Controller : IDisposable
     public event Action<double>? Level;
     /// <summary>What the assistant model is doing, for the settings window.</summary>
     public string BrainStatus { get; private set; } = "";
+    public bool BrainFailed { get; private set; }
     public event Action? BrainStatusChanged;
     /// <summary>Raised when something needs a speech model and there is none.</summary>
     public event Action? NeedsSetup;
@@ -61,6 +65,16 @@ internal sealed class Controller : IDisposable
     public Controller()
     {
         Settings = Settings.Load(settingsPath);
+        LocalModel.Note = Log.Write;
+        if (cardMark.WasLeft)
+        {
+            // The last run ended without a word while the card was being tried.
+            cardMark.Clear();
+            cardCrashed = Settings.UseGraphicsCard;
+            Settings = Settings with { UseGraphicsCard = false };
+            try { Settings.Save(settingsPath); } catch (Exception e) when (e is System.IO.IOException or UnauthorizedAccessException) { Log.Problem(e); }
+            Log.Write("The graphics card was turned off, because Porcelain closed unexpectedly while trying it.");
+        }
         Store = new(Folders.Models, http);
         Downloads = new(Store, pack => Reload(pack));
         http.DefaultRequestHeaders.UserAgent.ParseAdd("Porcelain/1.0");
@@ -169,13 +183,16 @@ internal sealed class Controller : IDisposable
         var old = brain;
         brain = null;
         if (old is not null) _ = Task.Run(async () => { if (old is IAsyncDisposable a) await a.DisposeAsync(); else (old as IDisposable)?.Dispose(); });
+        BrainFailed = false;
         SetBrainStatus("");
         if (forget) return;
         switch (Settings.Brain)
         {
             case BrainKind.BuiltIn when Store.Ready(AssistantPack):
-                var local = new LocalModel(Store.File(AssistantPack, "model.gguf"), Store.File(AssistantPack, "mmproj.gguf"), Settings.UseGraphicsCard, AssistantPack.Title);
+                var local = new LocalModel(Store.File(AssistantPack, "model.gguf"), Store.File(AssistantPack, "mmproj.gguf"), Settings.UseGraphicsCard, "The assistant", cardMark);
                 brain = local;
+                // A request may succeed after the first try failed.
+                local.Started = () => dispatcher.BeginInvoke(() => { if (brain == local && BrainFailed) { BrainFailed = false; SetBrainStatus(Describe(local)); } });
                 _ = WarmUp(local, brainWarmUp.Token);
                 break;
             case BrainKind.BuiltIn: SetBrainStatus("Download a model to use the built-in assistant."); break;
@@ -187,11 +204,33 @@ internal sealed class Controller : IDisposable
 
     private async Task WarmUp(LocalModel model, CancellationToken stop)
     {
+        BrainFailed = false;
         SetBrainStatus("Loading the assistant…");
-        try { await model.WarmUpAsync(stop); if (!stop.IsCancellationRequested) SetBrainStatus("The assistant is ready."); }
+        double began = Now;
+        try
+        {
+            await model.WarmUpAsync(stop);
+            if (stop.IsCancellationRequested) return;
+            Log.Write($"The assistant was ready after {Now - began:0.0} s");
+            SetBrainStatus(Describe(model));
+        }
         catch (OperationCanceledException) { }
-        catch (Exception e) { if (!stop.IsCancellationRequested) { brain = null; SetBrainStatus("The assistant couldn’t start: " + e.Message.Abbreviated(200)); } }
+        catch (Exception e)
+        {
+            if (stop.IsCancellationRequested) return;
+            // The model stays chosen, so the next request tries again and says what is wrong.
+            if (e is not VoiceIssue) Log.Problem(e);
+            BrainFailed = true;
+            SetBrainStatus(e is VoiceIssue ? e.Message : "The assistant couldn’t start. The log says why.");
+        }
     }
+
+    private string Describe(LocalModel model) => model.OnCard ? "The assistant is ready and uses the graphics card."
+        : "The assistant is ready. It uses the processor, so answers can take a minute or more. " + (
+            cardCrashed && !Settings.UseGraphicsCard ? "The graphics card is turned off, because Porcelain closed unexpectedly while trying it."
+            : !Settings.UseGraphicsCard ? "The graphics card is turned off below."
+            : model.CardWasFull ? "The graphics card doesn’t have enough free memory for this model."
+            : "No suitable graphics card was found.");
 
     private void SetBrainStatus(string text) { BrainStatus = text; BrainStatusChanged?.Invoke(); }
 
@@ -201,7 +240,7 @@ internal sealed class Controller : IDisposable
         pointing = null;
         if (old is not null) _ = Task.Run(async () => await old.DisposeAsync());
         if (!forget && Settings.UsePointingModel && Store.Ready(Catalog.Pointer))
-            pointing = new(Store.File(Catalog.Pointer, "model.gguf"), Store.File(Catalog.Pointer, "mmproj.gguf"), Settings.UseGraphicsCard, "Pointing model");
+            pointing = new(Store.File(Catalog.Pointer, "model.gguf"), Store.File(Catalog.Pointer, "mmproj.gguf"), Settings.UseGraphicsCard, "The pointing model", cardMark);
     }
 
     private static async Task Quietly(Task work) { try { await work; } catch (Exception e) { Log.Problem(e); } }
@@ -439,6 +478,7 @@ internal sealed class Controller : IDisposable
 
     public void Dispose()
     {
+        cardMark.Clear();
         SystemEvents.SessionSwitch -= Switched;
         timer.Stop();
         watcher.Dispose();

@@ -251,6 +251,30 @@ public class AssistantTests
     });
 
     [Fact]
+    public void AModelThatCannotStartSaysWhyInsteadOfAskingForOne() => OneThread.Run(async () =>
+    {
+        model = new BrokenModel();
+        var a = New();
+        await a.HeardAsync("make this paragraph friendlier", now);
+        await a.Current;
+        Assert.Equal("Not enough memory.", a.State.Notice!.Title);
+
+        // An app that isn't there is the better answer than a model that isn't running.
+        desktop.Prepare = _ => throw new NotFoundIssue("I can’t find Blorp.");
+        await a.HeardAsync("open blorp", now += 1);
+        await a.Current;
+        Assert.Equal("I can’t find Blorp.", a.State.Notice!.Title);
+    });
+
+    private sealed class BrokenModel : IModel
+    {
+        public string Name => "broken";
+        public bool Local => true;
+        public bool SeesPictures => true;
+        public Task<string> AskAsync(ModelRequest r, CancellationToken stop) => throw new ModelIssue("Not enough memory.");
+    }
+
+    [Fact]
     public void AWindowWithWordsIsReadWithoutTheModel() => OneThread.Run(async () =>
     {
         var fake = new FakeModel(Plan(true, ("answer", "", "Hi", 0))) { SeesPictures = true };

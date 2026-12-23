@@ -10,6 +10,9 @@ public class VoiceIssue(string message) : Exception(message);
 /// <summary>The app, control or page named was not found. A planner may still know what was meant.</summary>
 public sealed class NotFoundIssue(string message) : VoiceIssue(message);
 
+/// <summary>An assistant model was chosen but can't run on this PC.</summary>
+public sealed class ModelIssue(string message) : VoiceIssue(message);
+
 public static class Text
 {
     static Text() => Regex.CacheSize = 256;

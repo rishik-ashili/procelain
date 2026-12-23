@@ -162,7 +162,7 @@ internal sealed partial class SettingsWindow : Window
         Row(title, about, new StackPanel { Children = { line, state } });
     }
 
-    private void Buttons(params (string Name, Action Click)[] buttons)
+    private WrapPanel Buttons(params (string Name, Action Click)[] buttons)
     {
         var line = new WrapPanel { Margin = new(0, 14, 0, 0) };
         foreach (var (name, click) in buttons)
@@ -172,6 +172,7 @@ internal sealed partial class SettingsWindow : Window
             line.Children.Add(b);
         }
         Page.Children.Add(line);
+        return line;
     }
 
     private void Model(ModelPack pack)
@@ -289,6 +290,11 @@ internal sealed partial class SettingsWindow : Window
         var status = Words("", 13);
         refresh.Add(() => { status.Text = app.BrainStatus; status.Visibility = app.BrainStatus.Length > 0 ? Visibility.Visible : Visibility.Collapsed; });
         Page.Children.Add(Spaced(status));
+        if (S.Brain == BrainKind.BuiltIn)
+        {
+            var retry = Buttons(("Try again", () => app.LoadBrain()), ("Show the log", () => Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{Log.File}\"") { UseShellExecute = true })?.Dispose()));
+            refresh.Add(() => retry.Visibility = app.BrainFailed ? Visibility.Visible : Visibility.Collapsed);
+        }
         switch (S.Brain)
         {
             case BrainKind.BuiltIn:

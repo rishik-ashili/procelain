@@ -20,6 +20,7 @@ The full licence text is in [LICENSE](LICENSE).
 | [NAudio](https://github.com/naudio/NAudio) | MIT |
 | [Anthropic C# SDK](https://github.com/anthropics/anthropic-sdk-csharp) | Apache 2.0 |
 | [Interop.UIAutomationClient](https://www.nuget.org/packages/Interop.UIAutomationClient) | MIT |
+| Microsoft Visual C++ runtime 14 (`msvcp140`, `vcruntime140`, `vcruntime140_1`, `vcomp140`), unchanged from Microsoft's own installer | [Microsoft's terms](https://learn.microsoft.com/cpp/windows/redistributing-visual-cpp-files) |
 
 The MIT text is in [LICENSE](LICENSE), and the Apache text in [licences/Apache-2.0.txt](licences/Apache-2.0.txt).
 

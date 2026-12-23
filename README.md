@@ -6,7 +6,7 @@ Speech is recognised on your own PC. The assistant that understands requests in 
 
 Porcelain recreates for Windows what [Ceramic](https://github.com/9ced176/ceramic) does on a Mac. It is a separate program written in C#, not a build of Ceramic.
 
-> **Status: 0.1, not yet tried on a real Windows PC.** It was built on Linux and tested under Wine. See [What has been tested](#what-has-been-tested) before you rely on it.
+> **Status: 0.1.1, an early version.** It was built on Linux and tested under Wine, with little use on real Windows PCs so far. See [What has been tested](#what-has-been-tested) before you rely on it.
 
 ## Start
 
@@ -68,6 +68,14 @@ Porcelain shows a card and waits for you to press **Allow** or say the phrase on
 - clicks something it found only by looking at a picture
 
 It never types in password fields, and does not read or control password managers. It does not type in terminals unless you allow that. **Ask before every action** and **Guide mode** (points, never clicks) are in Settings.
+
+## If the assistant doesn't start
+
+**Settings › Assistant** says what is wrong, with buttons to try again and to show the log.
+
+- **Graphics card without enough free memory:** Porcelain puts half of the model on it, and if that doesn't fit either, uses the processor. That is much slower. The Small model needs less.
+- **Graphics driver that crashes:** Porcelain notices at its next start and turns off **Use the graphics card**.
+- **"Windows couldn't load the assistant's engine":** install [Microsoft's Visual C++ runtime](https://aka.ms/vs/17/release/vc_redist.x64.exe). Porcelain brings its own copy, so this should be rare.
 
 ## Your data
 
