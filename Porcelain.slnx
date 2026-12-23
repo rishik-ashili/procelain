@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="src/Porcelain.Core/Porcelain.Core.csproj" />
+  <Project Path="src/Porcelain.Engine/Porcelain.Engine.csproj" />
+  <Project Path="src/Porcelain.App/Porcelain.App.csproj" />
+  <Project Path="tests/Porcelain.Tests/Porcelain.Tests.csproj" />
+</Solution>
