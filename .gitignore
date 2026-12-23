@@ -4,3 +4,4 @@ out/
 *.user
 !*.manifest
 !*.ico
+!licences/*.txt
