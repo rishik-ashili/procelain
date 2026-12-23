@@ -13,13 +13,23 @@ internal static class Floating
         nint handle = new WindowInteropHelper(window).EnsureHandle();
         Native.SetWindowLong(handle, Native.ExStyle, Native.GetWindowLong(handle, Native.ExStyle) | Native.NoActivate | Native.ToolWindow | (clickThrough ? Native.ClickThrough : 0));
         Native.SetWindowDisplayAffinity(handle, 0x11);
+        HwndSource.FromHwnd(handle)?.AddHook(KeepFocus);
+    }
+
+    // A click must leave the keyboard where it is, or an allowed action would have nowhere to type.
+    private static nint KeepFocus(nint window, int message, nint w, nint l, ref bool handled)
+    {
+        const int mouseActivate = 0x21, noActivate = 3;
+        if (message != mouseActivate) return 0;
+        handled = true;
+        return noActivate;
     }
 
     /// <summary>Puts a window at a place given in screen pixels. Windows may rescale it on the way to another monitor, so it is placed twice.</summary>
-    public static void Place(Window window, Box at)
+    public static void Place(Window window, Box at, nint under = -1)
     {
         nint handle = new WindowInteropHelper(window).Handle;
-        for (int i = 0; i < 2; i++) Native.SetWindowPos(handle, -1, (int)at.X, (int)at.Y, (int)at.Width, (int)at.Height, 0x10);
+        for (int i = 0; i < 2; i++) Native.SetWindowPos(handle, under, (int)at.X, (int)at.Y, (int)at.Width, (int)at.Height, 0x10);
     }
 }
 
@@ -90,12 +100,15 @@ internal sealed class Overlay : IOverlay
         Floating.Prepare(window, clickThrough: true);
     }
 
+    /// <summary>The window with the messages, which must never be covered by the numbers or the grid. -1 puts them above everything.</summary>
+    public nint Under = -1;
+
     private void Show(Box near) => window.Dispatcher.Invoke(() =>
     {
         var area = Native.MonitorAt(Native.MonitorHandle(near.Center)).Monitor;
         sheet.Area = area;
         window.Show();
-        Floating.Place(window, area);
+        Floating.Place(window, area, Under);
         sheet.InvalidateVisual();
     });
 

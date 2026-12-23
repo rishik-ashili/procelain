@@ -188,6 +188,9 @@ internal sealed class WindowsDesktop(Accessibility ui, Programs programs, Writer
     private async Task<Proposal> ClickAsync(DesktopAction.Click click, Settings settings, CancellationToken stop)
     {
         var target = click.Target;
+        // While only the grid is up, a plain "click five" can only mean its fifth square.
+        if (target.Number is { } square && marks.Count == 0 && grid is not null)
+            target = target with { Number = null, Grid = [.. square.ToString().Select(c => c - '0')] };
         if (target.Number is { } number)
         {
             if (!marks.TryGetValue(number, out var mark)) throw new VoiceIssue(marks.Count == 0 ? "No numbers are shown. Say “show numbers” first." : $"There is no number {number}.");
@@ -326,7 +329,7 @@ internal sealed class WindowsDesktop(Accessibility ui, Programs programs, Writer
         var area = Native.MonitorOf(Front.Window).Monitor;
         grid = area;
         overlay.Grid(area);
-        return Task.FromResult(new Outcome("Say “click grid” and a number. Add more numbers for a smaller square, like “click grid five nine”."));
+        return Task.FromResult(new Outcome("Say “click” and a number. Add more numbers for a smaller square, like “click grid five nine”."));
     });
 
     // MARK: Text
@@ -400,11 +403,18 @@ internal sealed class WindowsDesktop(Accessibility ui, Programs programs, Writer
         }
         nint window = Front.Allowed(settings);
         string name = Native.Title(window).Abbreviated(60);
+        async Task<Outcome> Show(int how, Func<bool> done, string said, CancellationToken stop)
+        {
+            Native.ShowWindow(window, how);
+            // The window belongs to another program, which changes it when it gets round to it.
+            for (int i = 0; i < 15; i++) { if (done()) return new(said); await Task.Delay(100, stop); }
+            return new("I asked, but this window didn’t change.", false);
+        }
         return command switch
         {
-            WindowCommand.Minimize => Does(_ => { Native.ShowWindow(window, 6); return Task.FromResult(new Outcome("Minimized.")); }),
-            WindowCommand.Maximize => Does(_ => { Native.ShowWindow(window, 3); return Task.FromResult(new Outcome("Maximized.")); }),
-            WindowCommand.Restore => Does(_ => { Native.ShowWindow(window, 9); return Task.FromResult(new Outcome("Restored.")); }),
+            WindowCommand.Minimize => Does(t => Show(6, () => Native.IsIconic(window), "Minimized.", t)),
+            WindowCommand.Maximize => Does(t => Show(3, () => Native.IsZoomed(window), "Maximized.", t)),
+            WindowCommand.Restore => Does(t => Show(9, () => !Native.IsIconic(window) && !Native.IsZoomed(window), "Restored.", t)),
             WindowCommand.Close => Does(async t =>
             {
                 Native.PostMessageW(window, Native.WmClose, 0, 0);
@@ -496,7 +506,7 @@ internal sealed class WindowsDesktop(Accessibility ui, Programs programs, Writer
     public const string Help = """
         Apps: “open Word”, “switch to Chrome”, “quit Spotify”
         Pointing: “click Save”, “double-click Report”, “right-click that”, “show me where Settings is”
-        Numbers: “show numbers”, then “click 12”
+        Numbers: “show numbers”, then “click 12”, or “show grid”, then “click 5”
         Typing: “type hello and press enter”, “new paragraph”, “undo”, “select all”
         Reading: “what’s on my screen”, “read this page”, “read the selection”
         Windows: “maximize this window”, “snap it to the left”, “next desktop”, “show desktop”

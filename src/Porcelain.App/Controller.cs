@@ -68,6 +68,7 @@ internal sealed class Controller : IDisposable
         var ui = Task.Run(() => new Accessibility()).GetAwaiter().GetResult();
         speaker = new(() => Settings, echo, () => Now);
         writer = new(ui, () => Settings, dispatcher);
+        overlay.Under = new System.Windows.Interop.WindowInteropHelper(hud).EnsureHandle();
         var desktop = new WindowsDesktop(ui, programs, writer, overlay, () => pointing is null ? null : new Pointer(pointing));
         Assistant = new(desktop, writer, speaker, () => Settings, () => brain, () => Now);
         Assistant.Changed += _ => Refresh();
@@ -286,7 +287,7 @@ internal sealed class Controller : IDisposable
     {
         switch (key)
         {
-            case HotKey.CommandBox: box.Open(); break;
+            case HotKey.CommandBox: await OpenBoxAsync(); break;
             case HotKey.FinishLocked when recording: await FinishAsync(Gesture.LockDictation); break;
             case HotKey.Escape:
                 bool all = escape.Press(Now);
@@ -298,7 +299,12 @@ internal sealed class Controller : IDisposable
         }
     }
 
-    public void OpenCommandBox() => box.Open();
+    public void OpenCommandBox() => _ = Quietly(OpenBoxAsync());
+
+    private async Task OpenBoxAsync()
+    {
+        if (!await box.OpenAsync()) Tell(NoticeKind.Problem, "Windows didn’t let me open the command box over this window. Please try again.");
+    }
 
     public void StopEverything()
     {

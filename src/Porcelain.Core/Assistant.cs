@@ -372,6 +372,13 @@ public sealed class Assistant(IDesktop desktop, IWriter writer, IVoice voice, Fu
             await GoalAsync(words, brain, stop);
             return;
         }
+        // A window without words can still be described by a model that sees it.
+        if (brain is not null && MayLook(brain) && steps is [Step.Act { Action: DesktopAction.Read { Target: ReadTarget.Overview or ReadTarget.Page } }]
+            && (await desktop.ObserveAsync(readText: true, stop)).Bare)
+        {
+            await GoalAsync(words, brain, stop);
+            return;
+        }
         bool acted = false;
         try
         {
@@ -398,7 +405,7 @@ public sealed class Assistant(IDesktop desktop, IWriter writer, IVoice voice, Fu
             {
                 Request = words, Clarifications = clarifications, Done = done, GuideOnly = settings().GuideOnly,
                 Recent = recent.Where(r => now() - r.At < MemoryLasts).Select(r => r.Words).ToList(), Screen = screen,
-                Picture = look || screen is { FromPicture: true } ? await PictureAsync(brain, stop) : null,
+                Picture = look || screen is { FromPicture: true } or { Bare: true } ? await PictureAsync(brain, stop) : null,
             }, stop);
             look = false;
             stop.ThrowIfCancellationRequested();
@@ -419,7 +426,7 @@ public sealed class Assistant(IDesktop desktop, IWriter writer, IVoice voice, Fu
                 string name = Name(step);
                 if (step.Step is Step.Look)
                 {
-                    look = brain.SeesPictures && (brain.Local || settings().SharePictureOnline);
+                    look = MayLook(brain);
                     done.Add(new("Looked at the window", look ? "The picture is below." : "Pictures are turned off. Use the list and the text.", look));
                     interrupted = true;
                     break;
@@ -444,8 +451,9 @@ public sealed class Assistant(IDesktop desktop, IWriter writer, IVoice voice, Fu
         static string Name(PlannedStep step) => step.Step switch { Step.Act a => a.Action.Summary, Step.Say s => "Answered: " + s.Text.Abbreviated(80), _ => "Waited" };
     }
 
-    private async Task<byte[]?> PictureAsync(IModel brain, CancellationToken stop) =>
-        brain.SeesPictures && (brain.Local || settings().SharePictureOnline) ? await desktop.PictureAsync(stop) : null;
+    private bool MayLook(IModel brain) => brain.SeesPictures && (brain.Local || settings().SharePictureOnline);
+
+    private async Task<byte[]?> PictureAsync(IModel brain, CancellationToken stop) => MayLook(brain) ? await desktop.PictureAsync(stop) : null;
 
     private async Task<string> StepAsync(PlannedStep planned, CancellationToken stop)
     {

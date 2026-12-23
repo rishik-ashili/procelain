@@ -26,14 +26,23 @@ public class GrammarTests
     [InlineData("Quit Safari", "Safari")]
     [InlineData("close Google Chrome", "Google Chrome")]
     [InlineData("Would you mind closing the Notepad app", "Notepad")]
+    [InlineData("Quitnotepad.", "notepad")]
     public void QuitsNamedApps(string words, string name) => Assert.Equal(new Quit(name), Single(words));
 
     [Theory]
     [InlineData("quit everything")]
     [InlineData("quit all apps")]
+    [InlineData("quiteverything")]
     [InlineData("Don't open Notepad.")]
     [InlineData("never send that")]
     public void AsksInsteadOfActing(string words) => Assert.IsType<Step.Ask>(Assert.Single(Grammar.Parse(words)!));
+
+    [Fact]
+    public void MisheardGridStillOpensIt() => Assert.Equal(new Grid(true), Single("Chow Grid"));
+
+    [Theory]
+    [InlineData("Opening."), InlineData("Closed"), InlineData("So what")]
+    public void OrdinaryWordsAreNotSplitIntoCommands(string words) => Assert.Null(Grammar.Parse(words));
 
     [Theory]
     [InlineData("Type Open Notepad on my computer.", "Open Notepad on my computer.")]

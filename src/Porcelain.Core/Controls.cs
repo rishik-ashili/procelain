@@ -128,6 +128,8 @@ public sealed record ScreenSnapshot
     /// <summary>True when the text came from reading the picture instead of the accessibility tree.</summary>
     public bool FromPicture { get; init; }
     public bool Restricted { get; init; }
+    /// <summary>True when a window says nothing useful in words, so only a picture can show what is in it. Its own title bar buttons don't count.</summary>
+    public bool Bare => !Restricted && Window.Width > 0 && Text.Trim().Length == 0 && Controls.Count(c => c.Name.Trim().Length > 0) <= 4;
 
     private static readonly HashSet<string> Listed =
         ["button", "split button", "link", "tab", "menu item", "check box", "radio button", "toggle", "edit", "combo box", "list item", "tree item", "slider"];

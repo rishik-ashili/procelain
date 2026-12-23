@@ -173,7 +173,11 @@ public static class Grammar
     /// <summary>One whole request that names one action.</summary>
     public static Step? One(string phrase)
     {
-        string raw = Conversational(phrase), s = raw.Folded();
+        string raw = Conversational(phrase)
+            // Short commands are misheard in a few regular ways.
+            .Sub(@"^(quit|open|close)(?!ing|er|ed|ness)(\p{L}{4,})$", "$1 $2")
+            .Sub(@"^(?:chow|joe|sho|shoe|so) (grid|numbers)$", "show $1");
+        string s = raw.Folded();
         if (raw.Length == 0) return null;
 
         // Text to type is data. Keep its punctuation and read no commands in it.

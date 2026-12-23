@@ -10,6 +10,7 @@ internal sealed partial class CommandBox : Window
 {
     private nint before;
     private string last = "";
+    private bool opening;
 
     /// <summary>The words, and the window that was in front before this one opened.</summary>
     public event Action<string, nint>? Submitted;
@@ -20,7 +21,7 @@ internal sealed partial class CommandBox : Window
         nint handle = new WindowInteropHelper(this).EnsureHandle();
         Native.SetWindowLong(handle, Native.ExStyle, Native.GetWindowLong(handle, Native.ExStyle) | Native.ToolWindow);
         Native.SetWindowDisplayAffinity(handle, 0x11);
-        Deactivated += (_, _) => Hide();
+        Deactivated += (_, _) => { if (!opening) Hide(); };
         PreviewKeyDown += (_, e) =>
         {
             switch (e.Key)
@@ -40,18 +41,27 @@ internal sealed partial class CommandBox : Window
 
     private void Leave() { Hide(); if (before != 0) Native.SetForegroundWindow(before); }
 
-    public void Open()
+    /// <summary>
+    /// Returns false when Windows would not give this box the keyboard. It is hidden again then, because the
+    /// words would otherwise go to the program behind it.
+    /// </summary>
+    public async Task<bool> OpenAsync()
     {
+        nint handle = new WindowInteropHelper(this).Handle;
         before = Front.Window;
         var work = Native.MonitorOf(before).Work;
-        Show();
-        nint handle = new WindowInteropHelper(this).Handle;
-        double scale = VisualTreeHelper.GetDpi(this).DpiScaleX;
-        Native.SetWindowPos(handle, -1, (int)(work.X + (work.Width - ActualWidth * scale) / 2), (int)(work.Y + work.Height * 0.24), 0, 0, 0x1);
-        Send.Tap(0xE8);
-        Activate();
-        Native.SetForegroundWindow(handle);
-        Words.Focus();
-        Words.SelectAll();
+        opening = true;
+        try
+        {
+            Show();
+            double scale = VisualTreeHelper.GetDpi(this).DpiScaleX;
+            Native.SetWindowPos(handle, -1, (int)(work.X + (work.Width - ActualWidth * scale) / 2), (int)(work.Y + work.Height * 0.24), 0, 0, 0x1);
+            bool front = await Programs.ActivateAsync(handle, CancellationToken.None);
+            if (!front) { Hide(); return false; }
+            Words.Focus();
+            Words.SelectAll();
+            return true;
+        }
+        finally { opening = false; }
     }
 }

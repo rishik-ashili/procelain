@@ -35,8 +35,10 @@ internal sealed class FakeDesktop : IDesktop
         Review = a is DesktopAction.Quit ? new(ReviewKind.Quit, a.Summary + "?") : null,
         Perform = async t => { await Task.Yield(); t.ThrowIfCancellationRequested(); Done.Add(a.Summary); return new("Done."); },
     });
-    public Task<ScreenSnapshot> ObserveAsync(bool readText, CancellationToken stop) => Task.FromResult(new ScreenSnapshot { App = "Test", Controls = [new(1, "Go", "button", new(0, 0, 9, 9))] });
-    public Task<byte[]?> PictureAsync(CancellationToken stop) => Task.FromResult<byte[]?>(null);
+    public Task<ScreenSnapshot> ObserveAsync(bool readText, CancellationToken stop) => Task.FromResult(Screen);
+    public ScreenSnapshot Screen = new() { App = "Test", Controls = [new(1, "Go", "button", new(0, 0, 9, 9))] };
+    public byte[]? Picture;
+    public Task<byte[]?> PictureAsync(CancellationToken stop) => Task.FromResult(Picture);
     public bool KnowsApp(string name) => name.Folded() is "notepad" or "word";
     public void ShowChoices(IReadOnlyList<ControlInfo> choices) => NumbersVisible = true;
     public void Highlight(Box? spot) => Highlights++;
@@ -68,7 +70,7 @@ internal sealed class FakeModel(params string[] replies) : IModel
     public List<ModelRequest> Requests = [];
     public string Name => "fake";
     public bool Local { get; init; } = true;
-    public bool SeesPictures => false;
+    public bool SeesPictures { get; init; }
     public Task<string> AskAsync(ModelRequest r, CancellationToken stop) { Requests.Add(r); return Task.FromResult(replies[Math.Min(Requests.Count, replies.Length) - 1]); }
 }
 
@@ -229,6 +231,35 @@ public class AssistantTests
         Assert.Equal("Dear Morgan, happy birthday!", a.State.Notice!.Body);
         a.Approve(a.PendingApproval!.Id);
         await a.Current;
+        Assert.Single(desktop.Done);
+    });
+
+    [Theory]
+    [InlineData("what's on my screen", true, true), InlineData("what does the chart show", true, true)]
+    [InlineData("what does the chart show", false, false)]
+    public void AWindowWithoutWordsIsShownAsAPicture(string words, bool local, bool shown) => OneThread.Run(async () =>
+    {
+        var fake = new FakeModel(Plan(true, ("answer", "", "A red balloon.", 0))) { Local = local, SeesPictures = true };
+        model = fake;
+        settings = settings with { ShareWindowOnline = true };
+        desktop.Screen = new() { App = "Paint", Window = new(0, 0, 800, 600) };
+        desktop.Picture = [1, 2, 3];
+        var a = New();
+        await a.HeardAsync(words, now);
+        await a.Current;
+        Assert.Equal(shown, Assert.Single(fake.Requests).Png is not null);
+    });
+
+    [Fact]
+    public void AWindowWithWordsIsReadWithoutTheModel() => OneThread.Run(async () =>
+    {
+        var fake = new FakeModel(Plan(true, ("answer", "", "Hi", 0))) { SeesPictures = true };
+        model = fake;
+        desktop.Screen = new() { App = "Word", Window = new(0, 0, 800, 600), Text = "Dear Sam, the meeting has moved." };
+        var a = New();
+        await a.HeardAsync("what's on my screen", now);
+        await a.Current;
+        Assert.Empty(fake.Requests);
         Assert.Single(desktop.Done);
     });
 

@@ -5,15 +5,15 @@
     <Border x:Name="Card" CornerRadius="14" Background="{DynamicResource Paper}" BorderBrush="{DynamicResource Line}" BorderThickness="1" Padding="18,14,14,14" Margin="0,0,0,10" Visibility="Collapsed">
       <Border.Effect><DropShadowEffect BlurRadius="22" ShadowDepth="4" Direction="270" Opacity="0.22" Color="#0B1530"/></Border.Effect>
       <DockPanel>
-        <Button x:Name="CloseButton" DockPanel.Dock="Right" VerticalAlignment="Top" Style="{StaticResource CardButton}" Background="Transparent" Foreground="{DynamicResource Muted}" Padding="8,4" MinHeight="28" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="11" Content="&#xE711;" AutomationProperties.Name="Close"/>
+        <Button x:Name="CloseButton" Focusable="False" DockPanel.Dock="Right" VerticalAlignment="Top" Style="{StaticResource CardButton}" Background="Transparent" Foreground="{DynamicResource Muted}" Padding="8,4" MinHeight="28" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="11" Content="&#xE711;" AutomationProperties.Name="Close"/>
         <StackPanel>
           <TextBlock x:Name="CardTitle" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource Ink}" TextWrapping="Wrap" Margin="0,3,0,0" AutomationProperties.LiveSetting="Assertive"/>
           <ScrollViewer x:Name="Scroll" MaxHeight="280" VerticalScrollBarVisibility="Auto" Margin="0,6,0,0" Focusable="False">
             <TextBlock x:Name="CardBody" FontSize="13.5" LineHeight="20" Foreground="{DynamicResource Muted}" TextWrapping="Wrap" Margin="0,0,8,0" AutomationProperties.LiveSetting="Polite"/>
           </ScrollViewer>
           <StackPanel x:Name="Buttons" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,4,2">
-            <Button x:Name="Second" Style="{StaticResource CardButton}"/>
-            <Button x:Name="Main" Style="{StaticResource CardMainButton}"/>
+            <Button x:Name="Second" Focusable="False" Style="{StaticResource CardButton}"/>
+            <Button x:Name="Main" Focusable="False" Style="{StaticResource CardMainButton}"/>
           </StackPanel>
         </StackPanel>
       </DockPanel>

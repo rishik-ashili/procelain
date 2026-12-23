@@ -64,7 +64,7 @@ internal sealed class Writer(Accessibility ui, Func<Settings> settings, Dispatch
 
     public async Task<WriteResult> WriteAsync(FieldSnapshot field, string text, CancellationToken stop)
     {
-        if (field.Token is not Target target || text.Length == 0) return WriteResult.Failed;
+        if (field.Token is not Target target || text.Length == 0 || target is { Focus: 0, Element: null }) return WriteResult.Failed;
         if (field.Kind == FieldKind.Protected) throw new VoiceIssue("I never type in password fields.");
         if (field.Kind == FieldKind.Terminal)
         {
