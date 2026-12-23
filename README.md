@@ -83,8 +83,11 @@ Tested under Wine with synthetic voices played into a virtual microphone:
 - dictation by holding the keys and hands-free, with spoken punctuation and "new line"
 - commands by voice and from the command box: typing, keys, quitting with a review, the grid, snapping a window, time and battery
 - the built-in assistant writing text, with a review before it is typed
+- the built-in assistant saying what a window shows, from a picture of it
 
 Covered by automated tests: the command grammar, dictation rules, matching of control names, reviews, the assistant's plans, and sound conversion.
+
+The built-in assistant is slow without a graphics card. On a test machine with four processor cores, the first request after starting the app took 70 to 74 seconds.
 
 **Not tested, because Wine lacks them or no account was used:** finding and clicking controls by name, "show numbers", reading whole pages, text recognition in pictures, spoken answers, the list of installed apps, graphics card speed, real microphones, several monitors, Claude and other servers.
 
