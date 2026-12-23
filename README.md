@@ -6,7 +6,7 @@ Speech is recognised on your own PC. The assistant that understands requests in 
 
 Porcelain recreates for Windows what [Ceramic](https://github.com/9ced176/ceramic) does on a Mac. It is a separate program written in C#, not a build of Ceramic.
 
-> **Status: 0.1.1, an early version.** It was built on Linux and tested under Wine, with little use on real Windows PCs so far. See [What has been tested](#what-has-been-tested) before you rely on it.
+> **Status: 0.1.2, an early version.** It was built on Linux and tested under Wine, with little use on real Windows PCs so far. See [What has been tested](#what-has-been-tested) before you rely on it.
 
 ## Start
 
@@ -46,6 +46,7 @@ With an assistant you can ask in your own words, such as "write a three item pac
 Fixed commands work without one. In **Settings › Assistant** you can choose:
 
 - **Built in.** Qwen3-VL runs on your PC, and nothing leaves it.
+- **Gemini.** Google's online model. Paste an API key from [Google AI Studio](https://aistudio.google.com/apikey) and press **Save**, and Porcelain tests it. The default is `gemini-3.7-flash`, which Google [now answers with Gemini 3.8 Flash](https://ai.google.dev/gemini-api/docs/deprecations). With a free key, Google may use what is sent to improve its products, and [people may read it](https://ai.google.dev/gemini-api/terms).
 - **Your own server.** Any server that speaks the OpenAI format, such as Ollama or LM Studio.
 - **Claude.** Anthropic's online model. Enter an API key in Settings, or sign in once on your PC:
 
@@ -55,7 +56,7 @@ Fixed commands work without one. In **Settings › Assistant** you can choose:
 
   The default model, Claude Opus 5.6, needs an account with 30-day data retention. If it declines a request, Anthropic's servers pass the request to another Claude model.
 
-An online assistant gets only your request. It can also get the text of the window, or a picture of it, if you turn those on. Both are off at first.
+An online assistant gets your request and the ones just before it. It can also get the text of the window, or a picture of it, if you turn those on. Both are off at first.
 
 ## When it asks first
 
@@ -73,7 +74,7 @@ It never types in password fields, and does not read or control password manager
 
 **Settings › Assistant** says what is wrong, with buttons to try again and to show the log.
 
-- **Graphics card without enough free memory:** Porcelain puts half of the model on it, and if that doesn't fit either, uses the processor. That is much slower. The Small model needs less.
+- **Graphics card without enough free memory:** Porcelain puts half of the model on it, and if that doesn't fit either, uses the processor. That is much slower. The Small model needs less, and an online assistant needs none.
 - **Graphics driver that crashes:** Porcelain notices at its next start and turns off **Use the graphics card**.
 - **"Windows couldn't load the assistant's engine":** install [Microsoft's Visual C++ runtime](https://aka.ms/vs/17/release/vc_redist.x64.exe). Porcelain brings its own copy, so this should be rare.
 
@@ -97,7 +98,9 @@ Covered by automated tests: the command grammar, dictation rules, matching of co
 
 The built-in assistant is slow without a graphics card. On a test machine with four processor cores, the first request after starting the app took 70 to 74 seconds.
 
-**Not tested, because Wine lacks them or no account was used:** finding and clicking controls by name, "show numbers", reading whole pages, text recognition in pictures, spoken answers, the list of installed apps, graphics card speed, real microphones, several monitors, Claude and other servers.
+The Gemini connection was tested against prepared answers, and against Google's service with a key that isn't valid.
+
+**Not tested, because Wine lacks them or no account was used:** a real answer from Gemini, finding and clicking controls by name, "show numbers", reading whole pages, text recognition in pictures, spoken answers, the list of installed apps, graphics card speed, real microphones, several monitors, Claude and other servers.
 
 ## Known limits
 

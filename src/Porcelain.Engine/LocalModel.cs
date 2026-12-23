@@ -90,9 +90,12 @@ public sealed class LocalModel(string modelPath, string? projectorPath, bool use
         Started?.Invoke();
     }
 
-    /// <summary>True when the engine itself can't run. A model that doesn't fit is a more specific kind of the same LLamaSharp error, and is worth another try.</summary>
+    /// <summary>
+    /// True when the engine itself can't run. LLamaSharp finds that out while NativeApi starts, so it always arrives as
+    /// a TypeInitializationException. Its RuntimeError alone means that a card or the PC is out of memory, which is worth another try.
+    /// </summary>
     public static bool EngineMissing(Exception e) =>
-        e is TypeInitializationException or DllNotFoundException or BadImageFormatException || e.GetType() == typeof(LLama.Exceptions.RuntimeError);
+        e is TypeInitializationException or DllNotFoundException or BadImageFormatException;
 
     private async Task OpenAsync(Fit f, CancellationToken stop)
     {

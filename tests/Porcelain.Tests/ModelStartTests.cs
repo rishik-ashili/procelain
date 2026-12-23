@@ -33,8 +33,9 @@ public class ModelStartTests
     {
         Assert.False(LocalModel.EngineMissing(new LLama.Exceptions.LoadWeightsFailedException("model.gguf")));
         Assert.False(LocalModel.EngineMissing(new InsufficientMemoryException()));
-        Assert.True(LocalModel.EngineMissing(new LLama.Exceptions.RuntimeError("The native library cannot be correctly loaded.")));
-        Assert.True(LocalModel.EngineMissing(new TypeInitializationException("NativeApi", null)));
+        // A full graphics card, as reported from a real PC.
+        Assert.False(LocalModel.EngineMissing(new LLama.Exceptions.RuntimeError("failed to initialize the context: failed to allocate compute pp buffers")));
+        Assert.True(LocalModel.EngineMissing(new TypeInitializationException("NativeApi", new LLama.Exceptions.RuntimeError("The native library cannot be correctly loaded."))));
     }
 
     [Fact]

@@ -407,7 +407,7 @@ public sealed class Assistant(IDesktop desktop, IWriter writer, IVoice voice, Fu
             var screen = share ? await desktop.ObserveAsync(readText: true, stop) : null;
             var plan = await Planner.NextAsync(brain, new PlanContext
             {
-                Request = words, Clarifications = clarifications, Done = done, GuideOnly = settings().GuideOnly,
+                Request = words, Clarifications = clarifications, Done = done, GuideOnly = settings().GuideOnly, Shared = share,
                 Recent = recent.Where(r => now() - r.At < MemoryLasts).Select(r => r.Words).ToList(), Screen = screen,
                 Picture = look || screen is { FromPicture: true } or { Bare: true } ? await PictureAsync(brain, stop) : null,
             }, stop);

@@ -129,7 +129,7 @@ internal sealed class Controller : IDisposable
         catch (Exception e) when (e is System.IO.IOException or UnauthorizedAccessException) { Tell(NoticeKind.Problem, "I couldn’t save the settings.", e.Message); }
         watcher.Keys = next.HoldKeys;
         if (next.SpeechModel != old.SpeechModel) LoadSpeech();
-        if ((next.Brain, next.AssistantModel, next.ServerUrl, next.ServerModel, next.ClaudeModel) != (old.Brain, old.AssistantModel, old.ServerUrl, old.ServerModel, old.ClaudeModel)) LoadBrain();
+        if ((next.Brain, next.AssistantModel, next.ServerUrl, next.ServerModel, next.ClaudeModel, next.GeminiModel) != (old.Brain, old.AssistantModel, old.ServerUrl, old.ServerModel, old.ClaudeModel, old.GeminiModel)) LoadBrain();
         if (next.UsePointingModel != old.UsePointingModel) LoadPointer();
         if (next.StartAtLogin != old.StartAtLogin) StartAtLogin(next.StartAtLogin);
         SettingsChanged?.Invoke();
@@ -195,11 +195,33 @@ internal sealed class Controller : IDisposable
                 local.Started = () => dispatcher.BeginInvoke(() => { if (brain == local && BrainFailed) { BrainFailed = false; SetBrainStatus(Describe(local)); } });
                 _ = WarmUp(local, brainWarmUp.Token);
                 break;
-            case BrainKind.BuiltIn: SetBrainStatus("Download a model to use the built-in assistant."); break;
+            case BrainKind.BuiltIn: Unready("Download a model to use the built-in assistant.", "The assistant’s model isn’t downloaded yet. Get it in Settings, under Assistant."); break;
             case BrainKind.Server when Settings.ServerModel.Trim().Length > 0: brain = new ServerModel(http, Settings.ServerUrl, Settings.ServerModel, Secrets.Read("server")); break;
-            case BrainKind.Server: SetBrainStatus("Enter the name of a model on the server."); break;
+            case BrainKind.Server: Unready("Enter the name of a model on the server.", "The assistant needs the name of a model on your server. Enter it in Settings, under Assistant."); break;
+            case BrainKind.Gemini when Secrets.Read("gemini") is { Length: > 0 } key && Settings.GeminiModel.Trim().Length > 0: brain = new GeminiModel(http, Settings.GeminiModel, key); break;
+            case BrainKind.Gemini: Unready("Enter your Gemini API key and press Save.", "Gemini needs your API key. Enter it in Settings, under Assistant."); break;
             case BrainKind.Claude: brain = new ClaudeModel(Settings.ClaudeModel, Secrets.Read("claude")); break;
         }
+    }
+
+    private void Unready(string status, string answer) { brain = new UnreadyModel(answer); SetBrainStatus(status); }
+
+    /// <summary>Sends one small request, so that a wrong key or name shows up in Settings and not in the middle of a task.</summary>
+    public async Task TestBrainAsync()
+    {
+        if (brain is not { } tested || tested is UnreadyModel) return;
+        SetBrainStatus("Testing…");
+        double began = Now;
+        string result;
+        try
+        {
+            await Planner.NextAsync(tested, new PlanContext { Request = "Say hello to me." }, brainWarmUp.Token);
+            result = $"It works. {tested.Name} answered in {Now - began:0.0} seconds.";
+        }
+        catch (OperationCanceledException) { return; }
+        catch (VoiceIssue e) { result = e.Message; }
+        catch (Exception e) { Log.Problem(e); result = "The test failed. The log says why."; }
+        if (brain == tested) SetBrainStatus(result);
     }
 
     private async Task WarmUp(LocalModel model, CancellationToken stop)

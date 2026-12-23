@@ -155,8 +155,21 @@ internal sealed partial class SettingsWindow : Window
         var state = Words("", 12.5);
         void Show() => state.Text = Secrets.Read(name) is { Length: > 0 } ? "Saved. Enter a new one to replace it." : "None saved.";
         var save = new Button { Content = "Save", Margin = new(8, 0, 0, 0) };
-        save.Click += (_, _) => { Secrets.Write(name, box.Password); box.Clear(); Show(); app.LoadBrain(); };
+        // An empty box would erase the saved key, so the button says so.
+        void Label() { bool saved = Secrets.Read(name) is { Length: > 0 }, typed = box.Password.Trim().Length > 0; save.Content = saved && !typed ? "Remove" : "Save"; save.IsEnabled = saved || typed; }
+        void Save()
+        {
+            bool typed = box.Password.Trim().Length > 0;
+            Secrets.Write(name, box.Password);
+            box.Clear(); Show(); Label();
+            app.LoadBrain();
+            if (typed) _ = app.TestBrainAsync();
+        }
+        save.Click += (_, _) => Save();
+        box.PasswordChanged += (_, _) => Label();
+        box.KeyDown += (_, e) => { if (e.Key == System.Windows.Input.Key.Enter && box.Password.Trim().Length > 0) Save(); };
         Show();
+        Label();
         var line = new StackPanel { Orientation = Orientation.Horizontal, Children = { box, save } };
         AutomationProperties.SetName(box, title);
         Row(title, about, new StackPanel { Children = { line, state } });
@@ -286,10 +299,11 @@ internal sealed partial class SettingsWindow : Window
     private void AssistantPage()
     {
         PageTitle("Assistant", "It plans requests that aren’t on the list of commands. It can only use the same actions you can ask for, and anything that sends, deletes, buys or publishes still waits for your approval.");
-        Choice("Assistant", "", [(BrainKind.Off, "Off"), (BrainKind.BuiltIn, "Built in, on this PC"), (BrainKind.Server, "Ollama, LM Studio or a server"), (BrainKind.Claude, "Claude, online")], s => s.Brain, (s, v) => s with { Brain = v }, rebuild: true);
+        Choice("Assistant", "", [(BrainKind.Off, "Off"), (BrainKind.BuiltIn, "Built in, on this PC"), (BrainKind.Gemini, "Gemini, online"), (BrainKind.Server, "Ollama, LM Studio or a server"), (BrainKind.Claude, "Claude, online")], s => s.Brain, (s, v) => s with { Brain = v }, rebuild: true);
         var status = Words("", 13);
         refresh.Add(() => { status.Text = app.BrainStatus; status.Visibility = app.BrainStatus.Length > 0 ? Visibility.Visible : Visibility.Collapsed; });
         Page.Children.Add(Spaced(status));
+        if (S.Brain is BrainKind.Gemini or BrainKind.Claude or BrainKind.Server) Buttons(("Test", () => _ = app.TestBrainAsync()));
         if (S.Brain == BrainKind.BuiltIn)
         {
             var retry = Buttons(("Try again", () => app.LoadBrain()), ("Show the log", () => Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{Log.File}\"") { UseShellExecute = true })?.Dispose()));
@@ -307,17 +321,28 @@ internal sealed partial class SettingsWindow : Window
                 Entry("Model", "Its exact name on the server.", s => s.ServerModel, (s, v) => s with { ServerModel = v.Trim() });
                 Key("Key", "Only if the server needs one.", "server");
                 break;
+            case BrainKind.Gemini:
+                Key("API key", "Make one for free at aistudio.google.com/apikey. Windows encrypts it, and only Google gets it.", "gemini");
+                Entry("Model", "Google now answers gemini-3.7-flash with its replacement, Gemini 3.8 Flash.", s => s.GeminiModel, (s, v) => s with { GeminiModel = GeminiModel.Tidy(v) });
+                break;
             case BrainKind.Claude:
                 Entry("Model", "Claude Opus 5.6 needs 30-day data retention on your Anthropic account.", s => s.ClaudeModel, (s, v) => s with { ClaudeModel = v.Trim() });
                 Key("API key", "Leave this empty if you signed in with “ant auth login” or set ANTHROPIC_API_KEY.", "claude");
                 break;
         }
-        if (S.Brain is BrainKind.Server or BrainKind.Claude)
+        if (S.Brain is BrainKind.Server or BrainKind.Claude or BrainKind.Gemini)
         {
             Heading("What may leave this PC");
-            Page.Children.Add(Spaced(Words("Your request is always sent. A server on this PC gets the window as well, because nothing leaves the PC.")));
+            Page.Children.Add(Spaced(Words(S.Brain == BrainKind.Gemini
+                ? "Your request, and the ones just before it, are always sent to Google. With a free key, Google may use what is sent to improve its products, and people may read it. Don’t share private or confidential windows with a free key."
+                : "Your request, and the ones just before it, are always sent. A server on this PC gets the window as well, because nothing leaves the PC.")));
             Switch("Send the names of controls and the text in the window", "Without this an online assistant can’t see what is on your screen. Password fields and password managers are never included.", s => s.ShareWindowOnline, (s, v) => s with { ShareWindowOnline = v });
             Switch("Send a picture of the window when names and text aren’t enough", "", s => s.SharePictureOnline, (s, v) => s with { SharePictureOnline = v });
+        }
+        if (S.Brain != BrainKind.BuiltIn && Catalog.Assistants.Where(app.Store.Ready).ToList() is { Count: > 0 } unused)
+        {
+            Heading("On this PC but not in use");
+            foreach (var pack in unused) Model(pack);
         }
         Heading("Finding things by looking");
         Switch("Use the pointing model", "Finds unlabelled buttons in a picture of the window. It is often wrong, so it always shows you the place and asks first.", s => s.UsePointingModel, (s, v) => s with { UsePointingModel = v });

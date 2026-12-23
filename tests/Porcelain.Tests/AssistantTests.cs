@@ -303,6 +303,20 @@ public class AssistantTests
     });
 
     [Fact]
+    public void AnOnlineModelCanWriteWithoutSeeingTheWindow() => OneThread.Run(async () =>
+    {
+        model = new FakeModel(Plan(true, ("type", "", "Towel, hat, sun cream", 0))) { Local = false };
+        var a = New();
+        await a.HeardAsync("write a three item packing list for a beach trip", now);
+        await Settle();
+        Assert.Equal(NoticeKind.Review, a.State.Notice!.Kind);
+        Assert.Empty(desktop.Done);
+        await a.HeardAsync("cancel", now += 1);
+        await a.Current;
+        Assert.Empty(desktop.Done);
+    });
+
+    [Fact]
     public void HandsFreeDictationWritesOnceAtTheEnd() => OneThread.Run(async () =>
     {
         var a = New();

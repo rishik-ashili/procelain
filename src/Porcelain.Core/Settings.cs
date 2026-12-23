@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 
 namespace Porcelain.Core;
 
-public enum BrainKind { Off, BuiltIn, Server, Claude }
+public enum BrainKind { Off, BuiltIn, Server, Claude, Gemini }
 public enum HoldKeys { ControlAlt, ControlWindows, RightControl }
 
 /// <summary>Everything a person can change. Keys for online services are kept elsewhere, encrypted by Windows.</summary>
@@ -39,6 +39,7 @@ public sealed record Settings
     public string ServerUrl { get; init; } = "http://127.0.0.1:11434/v1";
     public string ServerModel { get; init; } = "";
     public string ClaudeModel { get; init; } = "claude-opus-5-6";
+    public string GeminiModel { get; init; } = "gemini-3.7-flash";
     /// <summary>Lets an online model see the names of controls and the text of the window in front.</summary>
     public bool ShareWindowOnline { get; init; }
     /// <summary>Lets an online model see a picture of the window when names and text are not enough.</summary>
